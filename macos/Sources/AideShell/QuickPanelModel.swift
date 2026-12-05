@@ -72,7 +72,8 @@ public final class QuickPanelModel {
 
     public func present(_ capture: SelectionResult) async {
         cancelRun()
-        generation += 1
+        let mine = generation
+        actions = []
         output = ""
         activeAction = nil
         highlighted = 0
@@ -94,9 +95,12 @@ public final class QuickPanelModel {
             selection = text
             phase = .loading
             do {
-                actions = try await provider.actions()
+                let availableActions = try await provider.actions()
+                guard isCurrent(mine) else { return }
+                actions = availableActions
                 phase = actions.isEmpty ? .failed("没有可用的快捷动作") : .ready
             } catch {
+                guard isCurrent(mine) else { return }
                 phase = .failed("无法连接 Aide 核心")
             }
         }
@@ -208,7 +212,7 @@ public final class QuickPanelModel {
                     await MainActor.run { if self.generation == mine { self.apply(update) } }
                 }
             } catch {
-                await MainActor.run { if self.generation == mine { self.phase = .failed("无法启动：\(error)") } }
+                await MainActor.run { if self.generation == mine { self.phase = .failed(Self.describe(error)) } }
             }
         }
     }
@@ -243,7 +247,13 @@ public final class QuickPanelModel {
     /// Esc: stop a running request first; otherwise close the panel.
     public func escape() {
         if pendingConfirmation != nil { respond(approved: false); return }   // declining is not cancelling
-        if phase == .running { cancelRun(); phase = .cancelled } else { onClose(nil) }
+        if phase == .running {
+            cancelRun()
+            phase = .cancelled
+        } else {
+            generation += 1
+            onClose(nil)
+        }
     }
 
     public func continueInWorkspace() {

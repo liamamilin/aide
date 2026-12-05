@@ -70,8 +70,10 @@ class RunService:
         self._lock = threading.Lock()
 
     def list_actions(self, _params: dict[str, Any]) -> dict[str, Any]:
+        agent_ids = {agent.id for agent in self.agents}
         return {"actions": [{"id": a.id, "name": a.name, "agent_id": a.agent_id}
-                            for a in self._actions.visible_actions]}
+                            for a in self._actions.visible_actions
+                            if a.agent_id in agent_ids or self._actions.is_builtin(a.id)]}
 
     @property
     def action_service(self):

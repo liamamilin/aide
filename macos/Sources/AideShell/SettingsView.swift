@@ -278,6 +278,9 @@ private struct ActionsPane: View {
             VStack(alignment: .leading, spacing: 10) {
                 TextField("名称，例如：润色成邮件语气", text: binding(\.name)).textFieldStyle(.roundedBorder)
                 Picker("使用助手", selection: binding(\.agentID)) {
+                    if !model.agents.contains(where: { $0.id == draft.agentID }) {
+                        Text("请选择可用助手").tag(draft.agentID)
+                    }
                     ForEach(model.agents) { Text("\($0.icon) \($0.name)").tag($0.id) }
                 }
                 Text("指令").font(.system(size: 12)).foregroundStyle(.secondary)

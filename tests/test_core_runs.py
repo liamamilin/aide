@@ -37,15 +37,37 @@ def _until_finished(events, timeout=10):
 
 def test_translate_streams_deltas_then_finishes(service):
     svc, fake, events = service
-    fake.enqueue(_frame("Hel"), _frame("lo"), _frame("", done=True, done_reason="stop"))
-    started = svc.start({"action_id": "translate", "material": "你好"})
+    material = "opencode go 有补全专用的API接口吗"
+    translated = ["Does opencode go have", " a dedicated API for code completion?"]
+    fake.enqueue(*(_frame(part) for part in translated), _frame("", done=True, done_reason="stop"))
+    started = svc.start({"action_id": "translate", "material": material})
     deltas, finished = _until_finished(events)
-    assert [d["text"] for d in deltas if d["kind"] == "content"] == ["Hel", "lo"]
+    assert [d["text"] for d in deltas if d["kind"] == "content"] == translated
     assert all(d["run_id"] == started["run_id"] for d in deltas)
-    assert finished["status"] == "succeeded" and finished["text"] == "Hello"
+    assert finished["status"] == "succeeded" and finished["text"] == "".join(translated)
     sent = fake.requests[0]["payload"]
-    assert sent["messages"][-1] == {"role": "user", "content": "你好"}
+    system, user = sent["messages"]
+    assert system["role"] == "system"
+    assert "中文原文译成英文" in system["content"]
+    assert "把疑问句译成疑问句" in system["content"]
+    assert "原样保留明确的产品名" in system["content"]
+    assert "如果原文有明显错误" not in system["content"]
+    assert user == {"role": "user", "content": material}
     assert "tools" not in sent
+
+
+def test_translate_treats_capitalized_common_words_as_source_text(service):
+    svc, fake, events = service
+    fake.enqueue(_frame("词汇", done=True, done_reason="stop"))
+
+    svc.start({"action_id": "translate", "material": "Vocabulary"})
+    _, finished = _until_finished(events)
+
+    assert finished["status"] == "succeeded" and finished["text"] == "词汇"
+    system, user = fake.requests[0]["payload"]["messages"]
+    assert "普通词即使首字母大写，也按词义翻译" in system["content"]
+    assert "Vocabulary" not in system["content"]
+    assert user == {"role": "user", "content": "Vocabulary"}
 
 
 def test_cancel_stops_a_held_stream(service):

@@ -110,4 +110,21 @@ final class SettingsModelTests: XCTestCase {
         await model.deleteAction("custom_9")
         XCTAssertEqual(model.actions.map(\.id), ["translate"])
     }
+
+    func testSavingAnActionRequiresAnExistingAgent() async {
+        let stub = StubPreferences()
+        let action = ActionInfo(id: "custom_9", name: "邮件语气", agentID: "custom_1", instruction: "润色成邮件语气")
+        stub.actionList.append(action)
+        let model = SettingsModel(provider: stub)
+        await model.load()
+        model.edit(action)
+        XCTAssertTrue(model.canSaveAction)
+
+        await model.deleteAgent("custom_1")
+        XCTAssertFalse(model.canSaveAction)
+        model.editingAction?.agentID = "general_assistant"
+        XCTAssertTrue(model.canSaveAction)
+        await model.saveAction()
+        XCTAssertEqual(stub.savedActions.last?.0, action.id)
+    }
 }
