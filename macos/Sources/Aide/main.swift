@@ -50,6 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.settings = settings
         workspace.model.onOpenSettings = { settings.show() }
         model.onOpenConversation = { id in Task { @MainActor in workspace.show(conversationID: id) } }
+        model.onOpenWorkspace = { text in
+            Task { @MainActor in
+                if let text { workspace.model.startChat(sending: text) }
+                workspace.show()
+            }
+        }
         model.onContinue = { selection, action, answer in
             Task { @MainActor in
                 let id = try? await client.createConversation(
@@ -64,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if readKey == nil { NSLog("Aide: ⌘⌃R is already taken by another app") }
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "sparkle", accessibilityDescription: "Aide")
+        item.button?.image = Self.statusImage()
         let menu = NSMenu()
         let panelItem = menu.addItem(withTitle: "快捷面板  \(hotkeys.combo.display)", action: #selector(showPanel), keyEquivalent: "")
         panelItem.target = self
@@ -75,6 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         self.panelItem = panelItem
         hotkeys.activate()
+        if let err = hotkeys.error {
+            NSLog("Aide: %@", err)
+            if hotkey == nil { panelItem.title = "快捷面板  \(hotkeys.combo.display)（冲突）" }
+        }
         menu.addItem(withTitle: "打开 Aide", action: #selector(showWorkspace), keyEquivalent: "").target = self
         menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "新手引导…", action: #selector(showOnboarding), keyEquivalent: "").target = self
@@ -129,6 +139,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showPanel() { controller?.toggle() }
 
+    private static var sourceRoot: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+
+    private static func statusImage() -> NSImage? {
+        let url = Bundle.main.url(forResource: "message-2", withExtension: "svg", subdirectory: "tabler")
+            ?? sourceRoot.appendingPathComponent("ai_desktop/assets/tabler/message-2.svg")
+        guard let image = NSImage(contentsOf: url) else {
+            return NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "Aide")
+        }
+        image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = true
+        image.accessibilityDescription = "Aide"
+        return image
+    }
+
     private static func coreLaunch() -> CoreClient.Launch {
         let env = ProcessInfo.processInfo.environment
         let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/aide-core/aide-core")
@@ -140,9 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private static func devLaunch() -> CoreClient.Launch {
         let env = ProcessInfo.processInfo.environment
-        let repo = env["AIDE_REPO"] ?? URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().path
+        let repo = env["AIDE_REPO"] ?? sourceRoot.path
         var childEnv = ["PYTHONPATH": repo]
         for key in ["AIDE_DATA_DIR", "AIDE_OLLAMA_URL", "AIDE_LOG_DIR"] { if let v = env[key] { childEnv[key] = v } }
         return .init(executable: URL(fileURLWithPath: "/usr/bin/env"),

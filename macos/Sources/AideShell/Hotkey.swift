@@ -65,7 +65,8 @@ public final class Hotkey {
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handlerRef)
         guard status == noErr else { return nil }
         let hotKeyID = EventHotKeyID(signature: OSType(0x41494445), id: id)  // 'AIDE'
-        guard RegisterEventHotKey(combo.keyCode, combo.modifiers, hotKeyID, GetApplicationEventTarget(), 0, &ref) == noErr
+        guard RegisterEventHotKey(combo.keyCode, combo.modifiers, hotKeyID, GetApplicationEventTarget(),
+                                  OptionBits(kEventHotKeyExclusive), &ref) == noErr
         else { return nil }
     }
 

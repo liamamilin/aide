@@ -224,7 +224,8 @@ public final class WorkspaceModel {
         }
         await list
         // Resume the most recent conversation, unless the user (or a Quick Panel hand-off) already chose one.
-        if generation == before, selectedID == nil, let latest = conversations.first { await select(latest.id) }
+        if generation == before, selectedID == nil, !isSending, turns.isEmpty, attachment == nil,
+           let latest = conversations.first { await select(latest.id) }
     }
 
     /// Re-check the model service, e.g. after the person started Ollama or fixed the address in Settings.
@@ -336,6 +337,15 @@ public final class WorkspaceModel {
     public func startScreenshotChat(_ image: URL) {
         newChat()
         attachment = image
+    }
+
+    /// Starts a fresh conversation and sends `text` immediately (e.g. ⌘↩ from the Quick Panel).
+    public func startChat(sending text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        newChat()
+        draft = trimmed
+        send()
     }
 
     public func attach(_ image: URL) { attachment = image }

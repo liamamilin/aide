@@ -6,8 +6,7 @@
 #   ./scripts/build_native.sh --smoke    # also launch the built app in isolation and check the core starts/exits
 #
 # AIDE_SIGN_IDENTITY overrides the signing identity ("-" forces ad-hoc). Not notarized: there is no Developer ID here, so Gatekeeper blocks a downloaded copy until the person
-# allows it (see README). The core is frozen without Qt; the bundle carries no brand assets
-# (the default icon is generated; pass AIDE_ICON=... for a local build with your own).
+# allows it (see README). The core is frozen without Qt. Pass AIDE_ICON=... to override the generated app icon.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -51,13 +50,16 @@ test -x "$BIN"
 echo "==> [3/5] assembling Aide.app"
 rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Aide"
-# A neutral generated icon by default; a local build may use its own artwork: AIDE_ICON=/path/to/icon.icns
+mkdir -p "$APP/Contents/Resources/tabler"
+cp ai_desktop/assets/tabler/{message-2.svg,LICENSE} "$APP/Contents/Resources/tabler/"
+# A local build may override the generated app icon: AIDE_ICON=/path/to/icon.icns
 if [[ -n "${AIDE_ICON:-}" ]]; then
     cp "$AIDE_ICON" "$APP/Contents/Resources/AppIcon.icns"
 else
     "$PYTHON_BIN" scripts/make_native_icon.py "$APP/Contents/Resources/AppIcon.icns"
 fi
 cp -R "$HELPER" "$APP/Contents/Resources/aide-core"
+# Register as a regular app for app browsing. The shell chooses .accessory when it starts.
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -66,13 +68,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>Aide</string>
     <key>CFBundleIdentifier</key><string>com.milin.aide</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>Aide</string>
     <key>CFBundleDisplayName</key><string>Aide</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${VERSION}</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
-    <key>LSUIElement</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSAppleEventsUsageDescription</key><string>用于按你的要求操作备忘录、提醒事项、日历和窗口。</string>
     <key>NSRemindersUsageDescription</key><string>用于按你的要求查看、完成或删除提醒事项。</string>

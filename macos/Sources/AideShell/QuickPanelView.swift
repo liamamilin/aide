@@ -40,7 +40,7 @@ public struct QuickPanelView: View {
             // With the input field showing, plain Return belongs to it (its own submit, IME-safe).
             if showsInput && !press.modifiers.contains(.command) { return .ignored }
             if press.modifiers.contains(.command) {
-                if model.pendingConfirmation != nil { model.respond(approved: true) } else { model.continueInWorkspace() }
+                handleCommandReturn()
             } else { model.confirm() }
             return .handled
         }
@@ -59,6 +59,9 @@ public struct QuickPanelView: View {
     /// These are real key equivalents, so they work while the text field has focus.
     private var actionShortcuts: some View {
         ZStack {
+            if canHandleCommandReturn {
+                Button("") { handleCommandReturn() }.keyboardShortcut(.return, modifiers: .command)
+            }
             if showsInput && model.phase == .ready {
                 ForEach(0..<min(9, model.actions.count), id: \.self) { index in
                     Button("") { model.choose(index: index) }
@@ -71,6 +74,22 @@ public struct QuickPanelView: View {
         .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
     }
 
+    private var canHandleCommandReturn: Bool {
+        if model.pendingConfirmation != nil { return true }
+        switch model.phase {
+        case .ready, .noSelection, .needsAccessibility, .done, .failed, .cancelled: return true
+        case .loading, .running: return false
+        }
+    }
+
+    private func handleCommandReturn() {
+        if model.pendingConfirmation != nil {
+            model.respond(approved: true)
+        } else {
+            model.openInWorkspace()
+        }
+    }
+
     /// Phases that take a typed request. Without the core's conversation path (tests) the field is hidden.
     private var showsInput: Bool {
         model.acceptsTypedRequest
@@ -78,7 +97,7 @@ public struct QuickPanelView: View {
 
     private var inputRow: some View {
         HStack(spacing: 10) {
-            Image(systemName: "sparkle").foregroundStyle(.secondary)
+            Image(systemName: "text.bubble").foregroundStyle(.secondary)
             TextField(model.selection.isEmpty ? "想做什么？例如：打开备忘录、找最近修改的 PDF"
                                               : "或者直接说你想怎么处理这段文字", text: $model.askText)
                 .textFieldStyle(.plain)
@@ -114,7 +133,7 @@ public struct QuickPanelView: View {
         .padding(.vertical, 12)
     }
 
-    private var headerSymbol: String { model.activeAction == nil && model.lastAsk != nil ? "sparkle" : "text.cursor" }
+    private var headerSymbol: String { model.activeAction == nil && model.lastAsk != nil ? "text.bubble" : "text.cursor" }
 
     private var headerText: String {
         if model.activeAction == nil, let ask = model.lastAsk { return ask }
@@ -223,12 +242,18 @@ public struct QuickPanelView: View {
             Text(statusText).foregroundStyle(.secondary)
             Spacer()
             switch model.phase {
-            case .ready: hint("↩", model.askText.isEmpty ? "运行" : "发送")
-            case .noSelection, .needsAccessibility: if model.canAsk { hint("↩", "发送") }
+            case .ready:
+                hint("⌘↩", model.hasTypedAsk ? "主窗口发送" : "打开 Aide")
+                hint("↩", model.askText.isEmpty ? "运行" : "发送")
+            case .noSelection, .needsAccessibility:
+                hint("⌘↩", model.hasTypedAsk ? "主窗口发送" : "打开 Aide")
+                if model.canAsk { hint("↩", "发送") }
             case .done:
                 hint("⌘↩", "继续追问")
                 hint("↩", "复制并返回")
-            case .failed, .cancelled: hint("↩", model.askText.isEmpty ? "重试" : "发送")
+            case .failed, .cancelled:
+                hint("⌘↩", model.hasTypedAsk ? "主窗口发送" : "打开 Aide")
+                hint("↩", model.askText.isEmpty ? "重试" : "发送")
             default: EmptyView()
             }
             if model.pendingConfirmation != nil {

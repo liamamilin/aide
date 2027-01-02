@@ -9,7 +9,7 @@ SwiftUI/AppKit shell around the headless Python core (`python -m ai_desktop.core
 ```bash
 cd macos
 swift test            # spawns the real core against a loopback fake Ollama
-swift run Aide        # needs `ollama serve`; ⌘⌃L on selected text in any app; menu bar ✦ → 打开 Aide
+swift run Aide        # needs `ollama serve`; ⌘⌃L on selected text in any app; menu bar speech bubble → 打开 Aide
 ```
 
 First use asks for **Accessibility** permission (System Settings → Privacy & Security). When running

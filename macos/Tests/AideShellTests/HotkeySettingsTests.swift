@@ -45,4 +45,22 @@ final class HotkeySettingsTests: XCTestCase {
         XCTAssertEqual(blocked.combo, .quickPanel)
         XCTAssertNotNil(blocked.error)
     }
+
+    func testReapplyRetriesSameComboAfterConflictClears() {
+        let store = defaults()
+        var allow = false
+        var calls = 0
+        let settings = HotkeySettings(defaults: store) { _ in
+            calls += 1
+            return allow
+        }
+        settings.activate()
+        XCTAssertNotNil(settings.error)
+        XCTAssertEqual(calls, 1)
+
+        allow = true
+        XCTAssertTrue(settings.apply(.quickPanel))
+        XCTAssertNil(settings.error)
+        XCTAssertEqual(calls, 2)
+    }
 }

@@ -18,17 +18,16 @@ public struct SelectionReader: SelectionReading {
     public func read() async -> SelectionResult {
         let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
         guard AXIsProcessTrusted() else {
-            NSLog("Aide selection: front=%@ accessibility NOT trusted", app)
+            DebugLog.capture("selection front=\(app) accessibility NOT trusted")
             return .needsAccessibility
         }
-        if let text = accessibilitySelection(), !text.isEmpty {
-            NSLog("Aide selection: front=%@ via accessibility (%d chars)", app, text.count)
-            return .text(text)
-        }
-        if let text = await copiedSelection(), !text.isEmpty {
-            NSLog("Aide selection: front=%@ via simulated copy (%d chars)", app, text.count)
-            return .text(text)
-        }
+        // Chromium-based apps (Steam, Chrome, Electron) often expose only part of a multi-paragraph selection through
+        // Accessibility, so a non-empty answer is not trusted on its own: also copy, and keep the longer text.
+        let viaAX = accessibilitySelection() ?? ""
+        let viaCopy = await copiedSelection() ?? ""
+        let text = viaCopy.count > viaAX.count ? viaCopy : viaAX
+        DebugLog.capture("selection front=\(app) AX[\(DebugLog.shape(viaAX))] copy[\(DebugLog.shape(viaCopy))] used=\(viaCopy.count > viaAX.count ? "copy" : "AX")")
+        if !text.isEmpty { return .text(text) }
         NSLog("Aide selection: front=%@ nothing found (AX empty, copy gave no change)", app)
         return .empty
     }

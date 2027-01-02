@@ -276,19 +276,19 @@ private struct ActionsPane: View {
     @ViewBuilder private var editor: some View {
         if let draft = model.editingAction {
             VStack(alignment: .leading, spacing: 10) {
-                TextField("名称，例如：润色成邮件语气", text: binding(\.name)).textFieldStyle(.roundedBorder)
-                Picker("使用助手", selection: binding(\.agentID)) {
+                TextField("名称，例如：润色成邮件语气", text: binding(\.name, fallback: "")).textFieldStyle(.roundedBorder)
+                Picker("使用助手", selection: binding(\.agentID, fallback: "")) {
                     if !model.agents.contains(where: { $0.id == draft.agentID }) {
                         Text("请选择可用助手").tag(draft.agentID)
                     }
                     ForEach(model.agents) { Text("\($0.icon) \($0.name)").tag($0.id) }
                 }
                 Text("指令").font(.system(size: 12)).foregroundStyle(.secondary)
-                TextEditor(text: binding(\.instruction))
+                TextEditor(text: binding(\.instruction, fallback: ""))
                     .font(.system(size: 13))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
                 Text("选中的文字会作为材料交给助手，按这条指令处理。").font(.system(size: 11)).foregroundStyle(.secondary)
-                Toggle("在快捷面板中显示", isOn: binding(\.enabled))
+                Toggle("在快捷面板中显示", isOn: binding(\.enabled, fallback: true))
                 if let error = model.errorMessage { Text(error).font(.system(size: 12)).foregroundStyle(.orange) }
                 HStack {
                     Button(draft.builtin ? "恢复默认" : "删除", role: .destructive) {
@@ -309,7 +309,10 @@ private struct ActionsPane: View {
         }
     }
 
-    private func binding<V>(_ path: WritableKeyPath<ActionDraft, V>) -> Binding<V> {
-        Binding(get: { model.editingAction![keyPath: path] }, set: { model.editingAction?[keyPath: path] = $0 })
+    /// The draft is cleared by delete / restore-default while SwiftUI may still read the old bindings once more,
+    /// so the getter must survive a nil draft (`fallback` is only ever shown for that last frame).
+    private func binding<V>(_ path: WritableKeyPath<ActionDraft, V>, fallback: V) -> Binding<V> {
+        Binding(get: { model.editingAction?[keyPath: path] ?? fallback },
+                set: { model.editingAction?[keyPath: path] = $0 })
     }
 }

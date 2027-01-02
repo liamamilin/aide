@@ -49,6 +49,8 @@ public final class QuickPanelModel {
     public var onContinue: (_ selection: String, _ action: QuickAction, _ answer: String) -> Void = { _, _, _ in }
     /// ⌘↩ after a typed request: open that conversation in the Workspace.
     public var onOpenConversation: (_ id: Int) -> Void = { _ in }
+    /// ⌘↩ before a finished result: open the Workspace, optionally starting a chat with the typed request.
+    public var onOpenWorkspace: (_ text: String?) -> Void = { _ in }
 
     /// `ask` runs typed requests through the normal conversation path (same core, tools and confirmations).
     public init(provider: RunProviding, ask: WorkspaceProviding? = nil) { self.provider = provider; asker = ask }
@@ -60,6 +62,7 @@ public final class QuickPanelModel {
 
     public var isAsk: Bool { activeAction == nil && askedConversationID != nil }
     public var canAsk: Bool { asker != nil }
+    public var hasTypedAsk: Bool { !askText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// The input field is there: before anything runs, and again after a stop or a failure.
     public var acceptsTypedRequest: Bool {
@@ -206,6 +209,7 @@ public final class QuickPanelModel {
         runTask = Task { [provider, selection] in
             do {
                 guard await self.isCurrent(mine) else { return }
+                DebugLog.capture("run.start action=\(action.id) material[\(DebugLog.shape(selection))]")
                 let handle = try await provider.start(actionID: action.id, material: selection)
                 guard await self.adopt(handle, for: mine) else { return }
                 for await update in handle.updates {
@@ -233,6 +237,7 @@ public final class QuickPanelModel {
         case .confirm(let request):
             pendingConfirmation = request
         case .finished(let status, let text, let error, _):
+            DebugLog.capture("run.finished status=\(status) answer[\(DebugLog.shape(text))]")
             isThinking = false
             pendingConfirmation = nil
             switch status {
@@ -258,12 +263,30 @@ public final class QuickPanelModel {
 
     public func continueInWorkspace() {
         guard phase == .done else { return }
+        onDismissKeepingFocus()
         if let action = activeAction {
             onContinue(selection, action, output)
         } else if let id = askedConversationID {
             onOpenConversation(id)
-        } else { return }
-        onClose(nil)
+        }
+    }
+
+    /// ⌘↩ before a result: close the panel without restoring the previous app and open the main Workspace.
+    /// If the person already typed a request, hand it (with selection context, if any) to the Workspace to send.
+    public func openInWorkspace() {
+        switch phase {
+        case .done:
+            continueInWorkspace()
+        case .noSelection, .needsAccessibility, .ready, .cancelled, .failed:
+            let typed = askText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let material: String? = typed.isEmpty ? nil : (selection.isEmpty ? typed : "\(typed)\n\n选中的文字：\n\(selection)")
+            askText = ""
+            generation += 1
+            onDismissKeepingFocus()
+            onOpenWorkspace(material)
+        case .loading, .running:
+            break
+        }
     }
 
     /// An item opened from a result card: the panel gets out of the way and the opened app keeps the focus.
