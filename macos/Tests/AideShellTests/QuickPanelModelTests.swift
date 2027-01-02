@@ -2,13 +2,19 @@ import AideCore
 import XCTest
 @testable import AideShell
 
+private typealias ActionListReply = CheckedContinuation<[QuickAction], Error>
+
 private final class StubProvider: RunProviding, @unchecked Sendable {
     var continuation: AsyncStream<RunUpdate>.Continuation?
     private(set) var cancelled = 0
     private(set) var started: [(String, String)] = []
     var failActions = false
+    var actionRequests: AsyncStream<ActionListReply>.Continuation?
 
     func actions() async throws -> [QuickAction] {
+        if let actionRequests {
+            return try await withCheckedThrowingContinuation { _ = actionRequests.yield($0) }
+        }
         if failActions { throw CoreError.notRunning }
         return [QuickAction(id: "translate", name: "翻译"), QuickAction(id: "explain", name: "解释")]
     }
@@ -100,6 +106,33 @@ final class QuickPanelModelTests: XCTestCase {
         stub.failActions = true
         await model.present(.text("x"))
         guard case .failed = model.phase else { return XCTFail("expected failure") }
+    }
+
+    func testReopeningIgnoresThePreviousActionListResponse() async throws {
+        let (requests, requestContinuation) = AsyncStream<ActionListReply>.makeStream()
+        defer { requestContinuation.finish() }
+        let stub = StubProvider()
+        stub.actionRequests = requestContinuation
+        let model = QuickPanelModel(provider: stub)
+        let responses: [Result<[QuickAction], Error>] = [
+            .success([QuickAction(id: "translate", name: "翻译")]),
+            .failure(CoreError.notRunning),
+        ]
+
+        var requestsIterator = requests.makeAsyncIterator()
+        for response in responses {
+            let previous = Task { await model.present(.text("第一段选区")) }
+            let request = await requestsIterator.next()
+            let reply = try XCTUnwrap(request)
+            model.escape()
+            await model.present(.empty)
+            reply.resume(with: response)
+            await previous.value
+
+            XCTAssertEqual(model.phase, .noSelection)
+            XCTAssertTrue(model.selection.isEmpty)
+            XCTAssertTrue(model.actions.isEmpty)
+        }
     }
 
     func testFailureThenRetryRunsAgain() async {

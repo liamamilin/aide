@@ -31,7 +31,7 @@ public final class HotkeySettings {
 
     @discardableResult
     public func apply(_ new: Hotkey.Combo) -> Bool {
-        guard new.keyCode != combo.keyCode || new.modifiers != combo.modifiers else { error = nil; return true }
+        guard error != nil || new.keyCode != combo.keyCode || new.modifiers != combo.modifiers else { return true }
         guard register(new) else {
             error = "\(new.display) 已被其他应用占用，请换一个"
             return false

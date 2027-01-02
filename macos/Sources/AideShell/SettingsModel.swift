@@ -113,7 +113,8 @@ public final class SettingsModel {
     public var canSaveAction: Bool {
         guard let draft = editingAction else { return false }
         return !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !draft.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !draft.agentID.isEmpty
+            && !draft.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && agents.contains { $0.id == draft.agentID }
     }
 
     public func newAction() { editingAction = ActionDraft(agentID: agents.first?.id ?? "") }

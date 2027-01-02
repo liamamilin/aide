@@ -103,3 +103,21 @@ def test_save_action_rejects_invalid(prefs, bad):
         prefs.save_action(bad)
     with pytest.raises(ProtocolError):
         prefs.delete_action({"id": "ghost"})
+
+
+def test_custom_action_can_be_reassigned_after_its_agent_is_deleted(prefs):
+    agent_id = prefs.save_agent({"name": "邮件助手", "system_prompt": "润色邮件。"})["id"]
+    action = {"name": "邮件语气", "agent_id": agent_id, "instruction": "润色成礼貌的邮件语气。"}
+    action_id = prefs.save_action(action)["id"]
+    runs = prefs._runs
+    assert action_id in {item["id"] for item in runs.list_actions({})["actions"]}
+
+    prefs.delete_agent({"id": agent_id})
+
+    assert action_id not in {item["id"] for item in runs.list_actions({})["actions"]}
+    assert action_id in {item["id"] for item in prefs.list_actions({})["actions"]}
+    with pytest.raises(ProtocolError, match="请在设置中重新选择助手"):
+        runs.start({"action_id": action_id, "material": "一封邮件。"})
+
+    prefs.save_action({**action, "id": action_id, "agent_id": "polisher"})
+    assert action_id in {item["id"] for item in runs.list_actions({})["actions"]}

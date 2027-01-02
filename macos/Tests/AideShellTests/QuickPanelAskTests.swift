@@ -237,4 +237,61 @@ final class QuickPanelAskTests: XCTestCase {
         XCTAssertEqual(stub.sent.map(\.1), ["找 PDF", "找 PDF"])
         XCTAssertEqual(model.phase, .running)
     }
+
+    func testCommandReturnOpensWorkspaceDirectlyWhenFieldIsEmpty() async {
+        let stub = AskStub()
+        let model = QuickPanelModel(provider: Actions(), ask: stub)
+        var dismissed = 0
+        var opened: [String?] = []
+        model.onDismissKeepingFocus = { dismissed += 1 }
+        model.onOpenWorkspace = { opened.append($0) }
+
+        await model.present(.empty)
+        model.openInWorkspace()
+        XCTAssertEqual(dismissed, 1)
+        XCTAssertEqual(opened.count, 1)
+        XCTAssertNil(opened[0])
+
+        await model.present(.text("hello"))
+        model.openInWorkspace()
+        XCTAssertEqual(dismissed, 2)
+        XCTAssertEqual(opened.count, 2)
+        XCTAssertNil(opened[1])
+    }
+
+    func testCommandReturnHandsTypedTextAndSelectionToWorkspaceAndIgnoresRunning() async {
+        let stub = AskStub()
+        let model = QuickPanelModel(provider: Actions(), ask: stub)
+        var dismissed = 0
+        var opened: [String?] = []
+        model.onDismissKeepingFocus = { dismissed += 1 }
+        model.onOpenWorkspace = { opened.append($0) }
+
+        await model.present(.text("hello world"))
+        model.askText = "详细解释一下"
+        model.openInWorkspace()
+        XCTAssertEqual(dismissed, 1)
+        XCTAssertEqual(opened.first ?? nil, "详细解释一下\n\n选中的文字：\nhello world")
+        XCTAssertEqual(model.askText, "")
+
+        // While a request is running, ⌘↩ does not interrupt it.
+        await model.present(.empty)
+        model.askText = "找文件"
+        model.confirm()
+        await settle()
+        XCTAssertEqual(model.phase, .running)
+        model.openInWorkspace()
+        XCTAssertEqual(dismissed, 1)
+        XCTAssertEqual(opened.count, 1)
+    }
+
+    func testWorkspaceStartChatSendsImmediatelyWithoutBeingOverwrittenByStart() async {
+        let stub = AskStub()
+        let workspace = WorkspaceModel(provider: stub)
+        workspace.startChat(sending: "你好世界")
+        await workspace.start()
+        await settle()
+        XCTAssertEqual(stub.sent.map(\.1), ["你好世界"])
+        XCTAssertEqual(workspace.turns.first?.content, "你好世界")
+    }
 }
